@@ -1,5 +1,11 @@
 [
   {
+    "version": "1.1.60",
+    "changes": [
+      "Aligned both round brush styles to the cursor boundary and tightened Soft Rounded feathering."
+    ]
+  },
+  {
     "version": "1.1.59",
     "changes": [
       "Adjusted Pixel Hard to use a crisp round brush shape without feathering."

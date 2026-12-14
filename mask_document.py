@@ -66,7 +66,7 @@ class MaskDocument:
             raise ValueError("Brush coordinates must be finite and size positive")
         radius = diameter / 2
         width, height = self._alpha.size
-        soft_edge = max(1.0, diameter * 0.12) if brush_style == "soft_rounded" else 0
+        soft_edge = max(0.75, diameter * 0.05) if brush_style == "soft_rounded" else 0
         padding = math.ceil(soft_edge * 3 + 2)
         bounds = (
             max(0, math.floor(min(start[0], end[0]) - radius - padding)),
@@ -79,8 +79,8 @@ class MaskDocument:
             return
         self.begin_stroke()
         scale = 4
-        brush = Image.new("L", ((right - left) * scale, (bottom - top) * scale))
-        draw = ImageDraw.Draw(brush)
+        shape = Image.new("L", ((right - left) * scale, (bottom - top) * scale))
+        draw = ImageDraw.Draw(shape)
         points = [((x - left) * scale, (y - top) * scale) for x, y in (start, end)]
         brush_width = max(1, round(diameter * scale))
         draw.line(points, fill=255, width=brush_width)
@@ -91,9 +91,11 @@ class MaskDocument:
                  x + scaled_radius, y + scaled_radius),
                 fill=255,
             )
+        brush = shape
         if brush_style == "soft_rounded":
             brush = brush.filter(ImageFilter.GaussianBlur(soft_edge * scale))
-        # Both styles stay circular; Pixel Hard skips feathering but keeps clean edges.
+        # Keep both styles inside the same round brush boundary shown by the cursor.
+        brush = ImageChops.multiply(brush, shape)
         brush = brush.resize((right - left, bottom - top), Image.Resampling.BOX)
         current = self._alpha.crop(bounds)
         patch = (
