@@ -1,6 +1,6 @@
 """Separate Qt alpha cleanup editor with source-space erase/restore and history."""
 
-from PySide6.QtCore import Qt, QPointF, QRectF, Signal
+from PySide6.QtCore import Qt, QPointF, QRectF, Signal, QEvent
 from PySide6.QtGui import QPainter, QColor, QPen, QShortcut, QKeySequence
 from PySide6.QtWidgets import (
     QDialog,
@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (
     QPushButton,
     QSlider,
     QLabel,
+    QComboBox,
     QDialogButtonBox,
     QApplication,
     QButtonGroup,
@@ -38,12 +39,14 @@ class EraserView(QWidget):
         self._pointer = None
         self._previous = None
         self._pan_start = None
-        self._space = False
+        self._control = False
         self.brush_mode = "erase"
+        self.brush_style = "soft_rounded"
         self.setMouseTracking(True)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setMinimumSize(200, 150)
         self.setCursor(Qt.CursorShape.CrossCursor)
+        QApplication.instance().installEventFilter(self)
 
     def fit_image(self):
         """Fit the full portrait without changing mask pixels or edit history."""
@@ -112,7 +115,8 @@ class EraserView(QWidget):
                 else self.document.erase_segment
             )
             bounds = operation(
-                (first.x(), first.y()), (last.x(), last.y()), self.diameter
+                (first.x(), first.y()), (last.x(), last.y()), self.diameter,
+                self.brush_style,
             )
             self._refresh_patch(bounds)
 
@@ -155,22 +159,33 @@ class EraserView(QWidget):
             radius = self.diameter * self.scale_factor / 2
             painter.setBrush(Qt.BrushStyle.NoBrush)
             painter.setPen(QPen(QColor("white"), 3))
-            painter.drawEllipse(self._pointer, radius, radius)
+            if self.brush_style == "pixel_hard":
+                painter.drawRect(
+                    QRectF(
+                        self._pointer.x() - radius,
+                        self._pointer.y() - radius,
+                        radius * 2,
+                        radius * 2,
+                    )
+                )
+            else:
+                painter.drawEllipse(self._pointer, radius, radius)
             color = "#15803d" if self.brush_mode == "restore" else "#17243b"
             painter.setPen(QPen(QColor(color), 1))
             painter.drawEllipse(self._pointer, radius, radius)
 
     def mousePressEvent(self, event):
-        """Start the selected brush with left-click or pan with middle/Space-drag."""
+        """Paint with left-click or pan with Ctrl+left-drag using a hand cursor."""
         self.setFocus()
-        if event.button() == Qt.MouseButton.MiddleButton or (
-            event.button() == Qt.MouseButton.LeftButton and self._space
-        ):
+        control_held = bool(event.modifiers() & Qt.KeyboardModifier.ControlModifier)
+        if event.button() == Qt.MouseButton.LeftButton and control_held:
             self._pan_start = event.position(), QPointF(self.pan)
             self.setCursor(Qt.CursorShape.ClosedHandCursor)
         elif event.button() == Qt.MouseButton.LeftButton:
             self._previous = event.position()
             self.paint_at(self._previous, self._previous)
+        else:
+            event.ignore()
 
     def mouseMoveEvent(self, event):
         """Keep the pointer preview live and interpolate each stroke or pan delta."""
@@ -186,16 +201,43 @@ class EraserView(QWidget):
 
     def mouseReleaseEvent(self, event):
         """Finish the current edit gesture without creating history for panning."""
-        if self._previous is not None:
-            self.finish_stroke()
-        self._pan_start = None
-        self.setCursor(Qt.CursorShape.CrossCursor)
+        if event.button() == Qt.MouseButton.LeftButton:
+            if self._previous is not None:
+                self.finish_stroke()
+            self._pan_start = None
+            self._set_pointer_cursor()
         self.update()
+
+    def _set_pointer_cursor(self):
+        """Show an open hand while Ctrl is held, otherwise show the brush cursor."""
+        self.setCursor(
+            Qt.CursorShape.OpenHandCursor
+            if self._control
+            else Qt.CursorShape.CrossCursor
+        )
 
     def leaveEvent(self, event):
         """Hide the brush circle when the pointer leaves the editor viewport."""
         self._pointer = None
         self.update()
+
+    def enterEvent(self, event):
+        """Use the hand cursor immediately if Ctrl was already held on entry."""
+        self._control = bool(
+            QApplication.keyboardModifiers() & Qt.KeyboardModifier.ControlModifier
+        )
+        if self._pan_start is None:
+            self._set_pointer_cursor()
+        super().enterEvent(event)
+
+    def eventFilter(self, watched, event):
+        """Track Ctrl globally within the app so the hand cursor changes on key-down."""
+        if event.type() in {QEvent.Type.KeyPress, QEvent.Type.KeyRelease}:
+            if event.key() == Qt.Key.Key_Control:
+                self._control = event.type() == QEvent.Type.KeyPress
+                if self._pan_start is None:
+                    self._set_pointer_cursor()
+        return super().eventFilter(watched, event)
 
     def wheelEvent(self, event):
         """Zoom around the pointer while keeping its source pixel anchored."""
@@ -209,17 +251,21 @@ class EraserView(QWidget):
         event.accept()
 
     def keyPressEvent(self, event):
-        """Use Space as a temporary hand tool without changing edit mode."""
-        if event.key() == Qt.Key.Key_Space:
-            self._space = True
+        """Show the hand cursor while Ctrl is held for a temporary pan gesture."""
+        if event.key() == Qt.Key.Key_Control:
+            self._control = True
+            if self._pan_start is None:
+                self._set_pointer_cursor()
             event.accept()
         else:
             super().keyPressEvent(event)
 
     def keyReleaseEvent(self, event):
-        """Release the temporary hand tool after Space is released."""
-        if event.key() == Qt.Key.Key_Space:
-            self._space = False
+        """Restore the brush cursor after Ctrl is released."""
+        if event.key() == Qt.Key.Key_Control:
+            self._control = False
+            if self._pan_start is None:
+                self._set_pointer_cursor()
             event.accept()
         else:
             super().keyReleaseEvent(event)
@@ -257,6 +303,15 @@ class CleanupEditor(QDialog):
         tools.addStretch(1)
         layout.addLayout(tools)
         toolbar = QHBoxLayout()
+        toolbar.addWidget(QLabel("Brush"))
+        self.brush_style_combo = QComboBox()
+        self.brush_style_combo.addItem("Soft Rounded", "soft_rounded")
+        self.brush_style_combo.addItem("Pixel Hard", "pixel_hard")
+        self.brush_style_combo.setToolTip(
+            "Soft Rounded: feathered circular strokes. Pixel Hard: crisp square, "
+            "source-pixel-aligned strokes, inspired by Macromedia Fireworks 8."
+        )
+        toolbar.addWidget(self.brush_style_combo)
         toolbar.addWidget(QLabel("Brush size"))
         self.size_slider = QSlider(Qt.Orientation.Horizontal)
         self.size_slider.setRange(1, max(10, min(500, max(cutout.size) // 4)))
@@ -277,7 +332,7 @@ class CleanupEditor(QDialog):
         layout.addWidget(self.view, 1)
         instructions = QLabel(
             "Choose Erase or Restore, then drag to paint. Restore reveals original photo pixels, "
-            "including the original background. Wheel to zoom · Middle-drag or Space-drag to pan."
+            "including the original background. Hold Ctrl and left-drag to pan · Wheel to zoom."
         )
         instructions.setWordWrap(True)
         layout.addWidget(instructions)
@@ -291,6 +346,7 @@ class CleanupEditor(QDialog):
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
         self.size_slider.valueChanged.connect(self.set_brush_size)
+        self.brush_style_combo.currentIndexChanged.connect(self.set_brush_style)
         self.view.history_changed.connect(self._update_history)
         self.shortcuts = []
         for sequence, action in (
@@ -318,6 +374,12 @@ class CleanupEditor(QDialog):
         self.view.brush_mode = mode
         self.erase_button.setChecked(mode == "erase")
         self.restore_button.setChecked(mode == "restore")
+        self.view.update()
+
+    def set_brush_style(self, index):
+        """Select a soft rounded or crisp pixel-hard erase/restore brush style."""
+        self.view.finish_stroke()
+        self.view.brush_style = self.brush_style_combo.itemData(index)
         self.view.update()
 
     def _update_history(self):

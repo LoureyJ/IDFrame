@@ -2,7 +2,7 @@
 
 import math
 
-from PIL import Image, ImageChops, ImageDraw
+from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
 
 class MaskDocument:
@@ -45,41 +45,77 @@ class MaskDocument:
         if self._before is None:
             self._before = self._alpha.copy()
 
-    def erase_segment(self, start, end, diameter):
-        """Erase a clipped antialiased capsule between two source-space positions."""
-        return self._paint_segment(start, end, diameter, restore=False)
+    def erase_segment(self, start, end, diameter, brush_style="soft_rounded"):
+        """Erase a clipped segment with the selected rounded or pixel-hard brush."""
+        return self._paint_segment(
+            start, end, diameter, restore=False, brush_style=brush_style
+        )
 
-    def restore_segment(self, start, end, diameter):
-        """Reveal original RGB, including pixels made transparent by AI or erasing."""
-        return self._paint_segment(start, end, diameter, restore=True)
+    def restore_segment(self, start, end, diameter, brush_style="soft_rounded"):
+        """Restore original pixels through the selected brush, including removed areas."""
+        return self._paint_segment(
+            start, end, diameter, restore=True, brush_style=brush_style
+        )
 
-    def _paint_segment(self, start, end, diameter, *, restore):
-        """Apply an antialiased alpha brush while sharing clipping and stroke history."""
+    def _paint_segment(self, start, end, diameter, *, restore, brush_style):
+        """Apply a Fireworks-inspired soft round or pixel-hard mask stroke."""
+        if brush_style not in {"soft_rounded", "pixel_hard"}:
+            raise ValueError("Unsupported cleanup brush style")
         values = (*start, *end, diameter)
         if not all(math.isfinite(value) for value in values) or diameter <= 0:
             raise ValueError("Brush coordinates must be finite and size positive")
         radius = diameter / 2
         width, height = self._alpha.size
+        soft_edge = max(1.0, diameter * 0.12) if brush_style == "soft_rounded" else 0
+        padding = math.ceil(soft_edge * 3 + 2)
         bounds = (
-            max(0, math.floor(min(start[0], end[0]) - radius - 2)),
-            max(0, math.floor(min(start[1], end[1]) - radius - 2)),
-            min(width, math.ceil(max(start[0], end[0]) + radius + 3)),
-            min(height, math.ceil(max(start[1], end[1]) + radius + 3)),
+            max(0, math.floor(min(start[0], end[0]) - radius - padding)),
+            max(0, math.floor(min(start[1], end[1]) - radius - padding)),
+            min(width, math.ceil(max(start[0], end[0]) + radius + padding + 1)),
+            min(height, math.ceil(max(start[1], end[1]) + radius + padding + 1)),
         )
         left, top, right, bottom = bounds
         if right <= left or bottom <= top:
             return
         self.begin_stroke()
-        scale = 4
+        scale = 4 if brush_style == "soft_rounded" else 1
         brush = Image.new("L", ((right - left) * scale, (bottom - top) * scale))
         draw = ImageDraw.Draw(brush)
         points = [((x - left) * scale, (y - top) * scale) for x, y in (start, end)]
-        draw.line(points, fill=255, width=max(1, round(diameter * scale)))
-        radius *= scale
-        for x, y in points:
-            draw.ellipse((x - radius, y - radius, x + radius, y + radius), fill=255)
-        # Area averaging smooths edges without Lanczos ringing inside the brush.
-        brush = brush.resize((right - left, bottom - top), Image.Resampling.BOX)
+        brush_width = max(1, round(diameter * scale))
+        if brush_style == "soft_rounded":
+            draw.line(points, fill=255, width=brush_width)
+            scaled_radius = radius * scale
+            for x, y in points:
+                draw.ellipse(
+                    (x - scaled_radius, y - scaled_radius,
+                     x + scaled_radius, y + scaled_radius),
+                    fill=255,
+                )
+            brush = brush.filter(
+                ImageFilter.GaussianBlur(soft_edge * scale)
+            ).resize((right - left, bottom - top), Image.Resampling.BOX)
+        else:
+            # A square, source-pixel-aligned brush keeps edges deliberately crisp.
+            x0, y0 = (math.floor(x) for x in start)
+            x1, y1 = (math.floor(x) for x in end)
+            left_extent = max(0, (int(diameter) - 1) // 2)
+            right_extent = max(0, int(diameter) // 2)
+            draw.line(
+                ((x0 - left, y0 - top), (x1 - left, y1 - top)),
+                fill=255,
+                width=max(1, int(diameter)),
+            )
+            for x, y in ((x0 - left, y0 - top), (x1 - left, y1 - top)):
+                draw.rectangle(
+                    (
+                        x - left_extent,
+                        y - left_extent,
+                        x + right_extent,
+                        y + right_extent,
+                    ),
+                    fill=255,
+                )
         current = self._alpha.crop(bounds)
         patch = (
             Image.composite(Image.new("L", current.size, 255), current, brush)

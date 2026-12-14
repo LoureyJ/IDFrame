@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.1.58",
+    "changes": [
+      "Added Soft Rounded and Pixel Hard brush styles for Erase and Restore, inspired by Macromedia Fireworks 8.",
+      "Changed canvas panning to Ctrl+left-drag with an open and closed hand cursor."
+    ]
+  },
+  {
     "version": "1.1.57",
     "changes": [
       "Changed the default export resolution to 300 pixels per inch, with 600 pixels per inch available as an option. Output pixel dimensions now follow the selected resolution and photo size."
