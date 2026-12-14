@@ -16,13 +16,13 @@ class PortraitTests(unittest.TestCase):
             path = Path(folder) / "portrait.png"
             save_portrait(cutout, path)
             with Image.open(path) as saved:
-                self.assertEqual(saved.size, (1200, 1200))
+                self.assertEqual(saved.size, (600, 600))
                 self.assertEqual(saved.mode, "RGB")
                 self.assertEqual(saved.tobytes(), format_portrait(cutout).tobytes())
                 self.assertEqual(saved.getpixel((0, 0)), (255, 255, 255))
-                self.assertEqual(saved.getpixel((600, 600)), (230, 20, 40))
+                self.assertEqual(saved.getpixel((300, 300)), (230, 20, 40))
                 for dpi in saved.info["dpi"]:
-                    self.assertAlmostEqual(dpi, 600, delta=0.01)
+                    self.assertAlmostEqual(dpi, 300, delta=0.01)
                 self.assertAlmostEqual(
                     saved.width / saved.info["dpi"][0], 2, delta=0.001
                 )
@@ -33,15 +33,15 @@ class PortraitTests(unittest.TestCase):
     def test_wide_image_preserves_shape_and_white_padding(self):
         """Verify that wide image preserves shape and white padding."""
         output = format_portrait(Image.new("RGBA", (400, 200), "red"))
-        self.assertEqual(output.getpixel((600, 299)), (255, 255, 255))
-        self.assertEqual(output.getpixel((600, 300)), (255, 0, 0))
-        self.assertEqual(output.getpixel((600, 899)), (255, 0, 0))
-        self.assertEqual(output.getpixel((600, 900)), (255, 255, 255))
+        self.assertEqual(output.getpixel((300, 149)), (255, 255, 255))
+        self.assertEqual(output.getpixel((300, 150)), (255, 0, 0))
+        self.assertEqual(output.getpixel((300, 449)), (255, 0, 0))
+        self.assertEqual(output.getpixel((300, 450)), (255, 255, 255))
 
     def test_soft_edges_are_composited_on_white(self):
         """Verify that soft edges are composited on white."""
         result = format_portrait(Image.new("RGBA", (208, 208), (0, 0, 0, 128)))
-        self.assertEqual(result.getpixel((600, 600)), (127, 127, 127))
+        self.assertEqual(result.getpixel((300, 300)), (127, 127, 127))
 
     def test_missing_model_never_downloads(self):
         """Verify that missing model never downloads."""

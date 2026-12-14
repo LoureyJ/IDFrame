@@ -344,7 +344,7 @@ def frame_portrait(
     return Image.alpha_composite(canvas, framed).convert("RGB")
 
 
-def save_portrait(image, path, *, overwrite=True, size=OUTPUT_SIZE):
+def save_portrait(image, path, *, overwrite=True, size=OUTPUT_SIZE, dpi=OUTPUT_DPI):
     """Enforce the export contract even if called outside the desktop UI."""
     result = format_portrait(image, size)
     path = Path(path)
@@ -352,7 +352,7 @@ def save_portrait(image, path, *, overwrite=True, size=OUTPUT_SIZE):
     handle, temporary = tempfile.mkstemp(suffix=".png", dir=path.parent)
     os.close(handle)
     try:
-        result.save(temporary, format="PNG", dpi=OUTPUT_DPI, optimize=True)
+        result.save(temporary, format="PNG", dpi=dpi, optimize=True)
         if overwrite:
             os.replace(temporary, path)
         elif os.name == "nt":

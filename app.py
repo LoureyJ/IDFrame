@@ -31,7 +31,7 @@ from PySide6.QtWidgets import (
 
 from app_version import VERSION
 from ambient_background import AmbientBackground
-from photo_sizes import PHOTO_SIZES
+from photo_sizes import DEFAULT_DPI, PHOTO_SIZES, SUPPORTED_DPI
 from portrait_guides import GUIDE_HELP, PRC_REMINDERS
 from alignment import OfflineAligner
 from portrait import (
@@ -67,6 +67,7 @@ class PortraitApp(QMainWindow):
         self.source_received_from_phone = False
         self.person_name = ""
         self.size_key = "2x2"
+        self.resolution_dpi = DEFAULT_DPI
         self.camera_device_id = None
         self.phone_dialog = None
         self.busy, self.generation = False, 0
@@ -210,6 +211,17 @@ class PortraitApp(QMainWindow):
         for key, preset in PHOTO_SIZES.items():
             self.size_combo.addItem(preset.label, key)
         controls.addWidget(self.size_combo)
+        controls.addWidget(QLabel("Resolution"))
+        self.resolution_combo = QComboBox()
+        self.resolution_combo.setAccessibleName("Export resolution")
+        self.resolution_combo.setSizeAdjustPolicy(
+            QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
+        )
+        self.resolution_combo.setMinimumContentsLength(15)
+        for dpi in SUPPORTED_DPI:
+            suffix = " (Default)" if dpi == DEFAULT_DPI else ""
+            self.resolution_combo.addItem(f"{dpi} pixels/inch{suffix}", dpi)
+        controls.addWidget(self.resolution_combo)
         controls.addWidget(QLabel("Removal mode"))
         self.mode_group, self.mode_buttons = QButtonGroup(self), []
         for name, description in zip(
@@ -297,16 +309,26 @@ class PortraitApp(QMainWindow):
         page.addLayout(status)
         self.crop.framing_changed.connect(self._sync_adjustments)
         self.size_combo.currentIndexChanged.connect(self.change_photo_size)
+        self.resolution_combo.currentIndexChanged.connect(self.change_resolution)
 
     def change_photo_size(self, index):
         """Update preview geometry and export labels without touching source or edits."""
         self.size_key = self.size_combo.itemData(index)
+        self._sync_export_format()
+
+    def change_resolution(self, index):
+        """Update the crop raster size and export description for the chosen DPI."""
+        self.resolution_dpi = self.resolution_combo.itemData(index)
+        self._sync_export_format()
+
+    def _sync_export_format(self):
+        """Keep the preview frame and export labels aligned with size and resolution."""
         preset = PHOTO_SIZES[self.size_key]
-        self.crop.output_size = preset.pixels
+        self.crop.output_size = preset.pixels_at(self.resolution_dpi)
         self.crop.update()
         self.preview_title.setText(f"{preset.short_label} Preview")
         self.save_button.setText(f"Save {preset.short_label} Photo")
-        self.export_label.setText(preset.description)
+        self.export_label.setText(preset.description_at(self.resolution_dpi))
 
     def _card(self):
         """Create a themed card and its independently managed layout."""
@@ -375,6 +397,7 @@ class PortraitApp(QMainWindow):
             button.setEnabled(not busy)
         self.remove_button.setEnabled(not busy and self.photo is not None)
         self.size_combo.setEnabled(not busy)
+        self.resolution_combo.setEnabled(not busy)
         self.guide_checkbox.setEnabled(not busy)
         for control in (
             self.edit_button,
@@ -648,7 +671,10 @@ class PortraitApp(QMainWindow):
         if self.busy or self.crop.cutout is None:
             return
         size_key = self.size_key
+        dpi = self.resolution_dpi
         preset = PHOTO_SIZES[size_key]
+        output_size = preset.pixels_at(dpi)
+        description = preset.description_at(dpi)
         name = ask_person_name(self, self.person_name, size_key=size_key)
         if name is None:
             return
@@ -695,7 +721,7 @@ class PortraitApp(QMainWindow):
                 cutout,
                 zoom,
                 offset,
-                size=preset.pixels,
+                size=output_size,
                 brightness=brightness,
                 sharpen=sharpen,
                 rotation=rotation,
@@ -703,14 +729,20 @@ class PortraitApp(QMainWindow):
             while True:
                 target = available_photo_path(destination)
                 try:
-                    save_portrait(image, target, overwrite=False, size=preset.pixels)
+                    save_portrait(
+                        image,
+                        target,
+                        overwrite=False,
+                        size=output_size,
+                        dpi=(dpi, dpi),
+                    )
                     return target
                 except FileExistsError:
                     continue
 
         self._work(
             export,
-            lambda target: self._save_completed(target, preset.description),
+            lambda target: self._save_completed(target, description),
             "Saving portrait…",
             action="save",
         )

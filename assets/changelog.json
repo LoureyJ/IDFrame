@@ -1,5 +1,11 @@
 [
   {
+    "version": "1.1.57",
+    "changes": [
+      "Changed the default export resolution to 300 pixels per inch, with 600 pixels per inch available as an option. Output pixel dimensions now follow the selected resolution and photo size."
+    ]
+  },
+  {
     "version": "1.1.56",
     "changes": [
       "Fixed receiver startup to bind wildcard interface when hotspot IP is in transition.",

@@ -108,7 +108,7 @@ class QtAppTests(unittest.TestCase):
         self.assertIsNone(self.window.crop.cutout)
 
     def test_adjusted_export_and_name_collisions(self):
-        """Applied framing saves white 600-DPI RGB PNG without overwriting a file."""
+        """Applied framing saves white 300-DPI RGB PNG without overwriting a file."""
         source = Image.new("RGBA", (100, 50), (100, 120, 140, 255))
         self.window.set_cutout(source)
         self.window.crop.set_framing(brightness=0.5)
@@ -134,11 +134,11 @@ class QtAppTests(unittest.TestCase):
             self.window.save()
         self.assertEqual(Path(dialog.call_args.args[2]).parent, path.parent)
         with Image.open(target) as saved:
-            self.assertEqual(saved.size, (1200, 1200))
+            self.assertEqual(saved.size, (600, 600))
             self.assertEqual(saved.mode, "RGB")
-            self.assertAlmostEqual(saved.info["dpi"][0], 600, delta=1)
+            self.assertAlmostEqual(saved.info["dpi"][0], 300, delta=1)
             self.assertEqual(saved.getpixel((0, 0)), (255, 255, 255))
-            self.assertEqual(saved.getpixel((600, 600)), (50, 60, 70))
+            self.assertEqual(saved.getpixel((300, 300)), (50, 60, 70))
 
     def test_small_window_has_save_action_and_radio_modes(self):
         """Small layouts retain the primary action and visible mode selection."""

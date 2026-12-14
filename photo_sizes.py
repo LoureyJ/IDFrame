@@ -1,8 +1,10 @@
-"""Shared print presets for preview, naming and 600-DPI export."""
+"""Shared print presets for preview, naming and selectable-resolution export."""
 
 from dataclasses import dataclass
 
-DPI = (600, 600)
+DEFAULT_DPI = 300
+SUPPORTED_DPI = (300, 600)
+DPI = (DEFAULT_DPI, DEFAULT_DPI)
 
 
 @dataclass(frozen=True)
@@ -14,16 +16,26 @@ class PhotoSize:
     mm: tuple[float, float]
     suffix: str
 
+    def pixels_at(self, dpi=DEFAULT_DPI):
+        """Return whole-pixel dimensions for this print size at the requested DPI."""
+        if dpi not in SUPPORTED_DPI:
+            raise ValueError(f"Unsupported export resolution: {dpi}")
+        return tuple(round(mm / 25.4 * dpi) for mm in self.mm)
+
     @property
     def pixels(self):
-        """Round physical dimensions to the nearest whole pixel at export resolution."""
-        return tuple(round(mm / 25.4 * dpi) for mm, dpi in zip(self.mm, DPI))
+        """Return the default 300-DPI pixel dimensions for this print size."""
+        return self.pixels_at()
+
+    def description_at(self, dpi=DEFAULT_DPI):
+        """Describe the print size, raster dimensions and selected export resolution."""
+        width, height = self.pixels_at(dpi)
+        return f"{self.label} · {width} × {height} pixels · {dpi} pixels/inch · White PNG"
 
     @property
     def description(self):
-        """Explain the selected print dimensions and exact encoded pixel dimensions."""
-        width, height = self.pixels
-        return f"{self.label} · {width} × {height} pixels · 600 DPI · White PNG"
+        """Describe this print size using the default resolution."""
+        return self.description_at()
 
 
 PHOTO_SIZES = {

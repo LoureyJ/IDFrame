@@ -21,7 +21,7 @@ class PhotoSizeInterfaceTests(unittest.TestCase):
     tearDown = fixtures.QtAppTests.tearDown
 
     def test_presets_export_correct_size_filename_and_keep_adjustments(self):
-        """Every format saves its stated 600-DPI size without resetting edits."""
+        """Every format saves its stated default-resolution size without resetting edits."""
         window = self.window
         self.assertEqual(window.size_combo.currentData(), "2x2")
         source = Image.new("RGBA", (200, 300), "red")
@@ -31,9 +31,9 @@ class PhotoSizeInterfaceTests(unittest.TestCase):
             zoom=1.4, offset=(0.05, -0.03), brightness=0.75, rotation=12
         )
         for key, pixels in [
-            ("2x2", (1200, 1200)),
-            ("1x1", (600, 600)),
-            ("passport", (827, 1063)),
+            ("2x2", (600, 600)),
+            ("1x1", (300, 300)),
+            ("passport", (413, 531)),
         ]:
             with self.subTest(key=key):
                 window.size_combo.setCurrentIndex(window.size_combo.findData(key))
@@ -59,7 +59,7 @@ class PhotoSizeInterfaceTests(unittest.TestCase):
                 with Image.open(path) as saved:
                     self.assertEqual(saved.size, pixels)
                     self.assertEqual(saved.mode, "RGB")
-                    self.assertAlmostEqual(saved.info["dpi"][0], 600, delta=1)
+                    self.assertAlmostEqual(saved.info["dpi"][0], 300, delta=1)
                     self.assertEqual(saved.tobytes(), expected.tobytes())
                 self.assertIn(str(pixels[0]), window.export_label.text())
         self.assertEqual(portrait_filename("Juan"), "Juan_2x2.png")
@@ -73,7 +73,7 @@ class PhotoSizeInterfaceTests(unittest.TestCase):
         self.assertEqual(window.size_combo.currentData(), "passport")
         window.set_photo(Image.new("RGB", (100, 100)), None, "Next")
         self.assertEqual(window.size_combo.currentData(), "passport")
-        self.assertEqual(window.crop.output_size, (827, 1063))
+        self.assertEqual(window.crop.output_size, (413, 531))
 
     def test_passport_preview_and_export_agree_and_drag_uses_frame_height(self):
         """A tall preview shares print geometry and maps vertical dragging correctly."""
@@ -85,7 +85,7 @@ class PhotoSizeInterfaceTests(unittest.TestCase):
         window.crop.set_framing(zoom=1.3, offset=(0.02, 0.04), rotation=15)
         fixtures.wait_until(lambda: not window.jobs.busy)
         frame = window.crop.frame_rect()
-        self.assertAlmostEqual(frame.width() / frame.height(), 827 / 1063, places=5)
+        self.assertAlmostEqual(frame.width() / frame.height(), 413 / 531, places=5)
         preview = window.crop.grab().toImage()
         reds = [
             (x, y)
@@ -97,10 +97,10 @@ class PhotoSizeInterfaceTests(unittest.TestCase):
         ys, xs = np.where((output[:, :, 0] > 220) & (output[:, :, 1] < 30))
         point = np.mean(reds, axis=0)
         self.assertAlmostEqual(
-            point[0], frame.left() + xs.mean() / 827 * frame.width(), delta=2
+            point[0], frame.left() + xs.mean() / 413 * frame.width(), delta=2
         )
         self.assertAlmostEqual(
-            point[1], frame.top() + ys.mean() / 1063 * frame.height(), delta=2
+            point[1], frame.top() + ys.mean() / 531 * frame.height(), delta=2
         )
         previous = window.crop.offset
         start = frame.center().toPoint()

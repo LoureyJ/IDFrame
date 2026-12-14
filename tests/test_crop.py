@@ -45,12 +45,12 @@ class CropTests(unittest.TestCase):
         source = Image.new("RGBA", (400, 200), "red")
         source.paste("blue", (200, 0, 400, 200))
         original = source.tobytes()
-        fitted = frame_portrait(source)
+        fitted = frame_portrait(source, size=(1200, 1200))
         self.assertEqual(fitted.getpixel((600, 100)), (255, 255, 255))
-        centered = frame_portrait(source, 2)
+        centered = frame_portrait(source, 2, size=(1200, 1200))
         self.assertEqual(centered.getpixel((300, 100)), (255, 0, 0))
         self.assertEqual(centered.getpixel((1000, 100)), (0, 0, 255))
-        moved = frame_portrait(source, 2, (0.25, 0.25))
+        moved = frame_portrait(source, 2, (0.25, 0.25), size=(1200, 1200))
         self.assertEqual(moved.getpixel((600, 600)), (255, 0, 0))
         self.assertEqual(moved.getpixel((1100, 600)), (0, 0, 255))
         self.assertEqual(moved.getpixel((600, 100)), (255, 255, 255))
@@ -60,7 +60,7 @@ class CropTests(unittest.TestCase):
         """Verify that full resolution and partial hair alpha are preserved."""
         source = Image.new("RGBA", (1200, 1200), (0, 0, 0, 128))
         source.paste((255, 0, 0, 255), (601, 0, 602, 1200))
-        result = frame_portrait(source)
+        result = frame_portrait(source, size=(1200, 1200))
         self.assertEqual(result.mode, "RGB")
         self.assertEqual(result.size, (1200, 1200))
         self.assertEqual(result.getpixel((600, 600)), (127, 127, 127))
@@ -93,7 +93,7 @@ class CropTests(unittest.TestCase):
                     fixtures.wait_until(lambda: not app.busy)
                 with Image.open(path) as saved:
                     self.assertEqual(saved.tobytes(), expected.tobytes())
-                    self.assertEqual(saved.getpixel((600, 600)), (127, 0, 0))
+                    self.assertEqual(saved.getpixel((300, 300)), (127, 0, 0))
                 app.crop.reset()
                 self.assertEqual(
                     (app.crop.zoom, app.crop.offset, app.crop.brightness),

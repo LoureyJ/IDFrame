@@ -25,7 +25,7 @@ class OfflineInferenceTests(unittest.TestCase):
         self.assertEqual(cutout.size, image.size)
         self.assertEqual(cutout.mode, "RGBA")
         output = format_portrait(cutout)
-        self.assertEqual(output.size, (1200, 1200))
+        self.assertEqual(output.size, (600, 600))
         self.assertEqual(output.mode, "RGB")
         self.assertEqual(output.getpixel((0, 0)), (255, 255, 255))
 

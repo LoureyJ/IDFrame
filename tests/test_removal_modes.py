@@ -24,7 +24,7 @@ class RemovalModeTests(unittest.TestCase):
         app.remove()
         fixtures.wait_until(lambda: not app.busy)
         self.assertIn("Auto selected Protect person", app.status_label.text())
-        self.assertEqual(app.crop.export().getpixel((600, 600)), (255, 0, 0))
+        self.assertEqual(app.crop.export().getpixel((300, 300)), (255, 0, 0))
 
     def test_switching_mode_reprocesses_and_resets_framing(self):
         """An intentional mode change runs once and starts a fresh result framing."""
@@ -42,7 +42,7 @@ class RemovalModeTests(unittest.TestCase):
         app.crop.set_framing(zoom=2, offset=(0.2, 0.2))
         app.mode_buttons[2].setChecked(True)
         fixtures.wait_until(lambda: not app.busy)
-        self.assertEqual(app.crop.export().getpixel((600, 600)), (0, 0, 255))
+        self.assertEqual(app.crop.export().getpixel((300, 300)), (0, 0, 255))
         self.assertEqual((app.crop.zoom, app.crop.offset), (1, (0, 0)))
         for mode in ("Protect person", "Fine hair"):
             app.removers[mode].remove.assert_called_once()

@@ -121,7 +121,7 @@ class ClipboardAppTests(unittest.TestCase):
                 self.fixtures.wait_until(lambda: not self.app.busy)
             self.assertEqual(dialog.call_args.args[2], "Juan_Dela_Cruz_2x2.png")
             with Image.open(path) as saved:
-                self.assertEqual(saved.size, (1200, 1200))
+                self.assertEqual(saved.size, (600, 600))
                 self.assertEqual(saved.mode, "RGB")
 
     def test_empty_clipboard_retains_current_photo(self):

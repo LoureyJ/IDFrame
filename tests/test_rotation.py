@@ -63,8 +63,8 @@ class RotationInterfaceTests(unittest.TestCase):
             pixels = np.array(self.window.crop.export())
             ys, xs = np.where((pixels[:, :, 0] > 220) & (pixels[:, :, 1] < 30))
             frame = self.window.crop.frame_rect()
-            expected_x = frame.left() + xs.mean() / 1200 * frame.width()
-            expected_y = frame.top() + ys.mean() / 1200 * frame.height()
+            expected_x = frame.left() + xs.mean() / 600 * frame.width()
+            expected_y = frame.top() + ys.mean() / 600 * frame.height()
             reds = [
                 (x, y)
                 for y in range(preview.height())
@@ -100,7 +100,7 @@ class RotationInterfaceTests(unittest.TestCase):
         self.assertTrue(self.window.rotation_slider.isEnabled())
         with Image.open(path) as saved:
             self.assertEqual(saved.tobytes(), expected.tobytes())
-            self.assertAlmostEqual(saved.info["dpi"][0], 600, delta=1)
+            self.assertAlmostEqual(saved.info["dpi"][0], 300, delta=1)
         self.window.reset_button.click()
         self.assertEqual(self.window.crop.rotation, 0)
         self.assertEqual(self.window.rotation_slider.value(), 0)
