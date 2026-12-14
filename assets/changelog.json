@@ -1,5 +1,11 @@
 [
   {
+    "version": "1.1.59",
+    "changes": [
+      "Adjusted Pixel Hard to use a crisp round brush shape without feathering."
+    ]
+  },
+  {
     "version": "1.1.58",
     "changes": [
       "Added Soft Rounded and Pixel Hard brush styles for Erase and Restore, inspired by Macromedia Fireworks 8.",

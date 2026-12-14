@@ -58,7 +58,7 @@ class MaskDocument:
         )
 
     def _paint_segment(self, start, end, diameter, *, restore, brush_style):
-        """Apply a Fireworks-inspired soft round or pixel-hard mask stroke."""
+        """Apply a feathered round or crisp round Fireworks-inspired mask stroke."""
         if brush_style not in {"soft_rounded", "pixel_hard"}:
             raise ValueError("Unsupported cleanup brush style")
         values = (*start, *end, diameter)
@@ -78,44 +78,23 @@ class MaskDocument:
         if right <= left or bottom <= top:
             return
         self.begin_stroke()
-        scale = 4 if brush_style == "soft_rounded" else 1
+        scale = 4
         brush = Image.new("L", ((right - left) * scale, (bottom - top) * scale))
         draw = ImageDraw.Draw(brush)
         points = [((x - left) * scale, (y - top) * scale) for x, y in (start, end)]
         brush_width = max(1, round(diameter * scale))
-        if brush_style == "soft_rounded":
-            draw.line(points, fill=255, width=brush_width)
-            scaled_radius = radius * scale
-            for x, y in points:
-                draw.ellipse(
-                    (x - scaled_radius, y - scaled_radius,
-                     x + scaled_radius, y + scaled_radius),
-                    fill=255,
-                )
-            brush = brush.filter(
-                ImageFilter.GaussianBlur(soft_edge * scale)
-            ).resize((right - left, bottom - top), Image.Resampling.BOX)
-        else:
-            # A square, source-pixel-aligned brush keeps edges deliberately crisp.
-            x0, y0 = (math.floor(x) for x in start)
-            x1, y1 = (math.floor(x) for x in end)
-            left_extent = max(0, (int(diameter) - 1) // 2)
-            right_extent = max(0, int(diameter) // 2)
-            draw.line(
-                ((x0 - left, y0 - top), (x1 - left, y1 - top)),
+        draw.line(points, fill=255, width=brush_width)
+        scaled_radius = radius * scale
+        for x, y in points:
+            draw.ellipse(
+                (x - scaled_radius, y - scaled_radius,
+                 x + scaled_radius, y + scaled_radius),
                 fill=255,
-                width=max(1, int(diameter)),
             )
-            for x, y in ((x0 - left, y0 - top), (x1 - left, y1 - top)):
-                draw.rectangle(
-                    (
-                        x - left_extent,
-                        y - left_extent,
-                        x + right_extent,
-                        y + right_extent,
-                    ),
-                    fill=255,
-                )
+        if brush_style == "soft_rounded":
+            brush = brush.filter(ImageFilter.GaussianBlur(soft_edge * scale))
+        # Both styles stay circular; Pixel Hard skips feathering but keeps clean edges.
+        brush = brush.resize((right - left, bottom - top), Image.Resampling.BOX)
         current = self._alpha.crop(bounds)
         patch = (
             Image.composite(Image.new("L", current.size, 255), current, brush)

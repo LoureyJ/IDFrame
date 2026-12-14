@@ -159,17 +159,7 @@ class EraserView(QWidget):
             radius = self.diameter * self.scale_factor / 2
             painter.setBrush(Qt.BrushStyle.NoBrush)
             painter.setPen(QPen(QColor("white"), 3))
-            if self.brush_style == "pixel_hard":
-                painter.drawRect(
-                    QRectF(
-                        self._pointer.x() - radius,
-                        self._pointer.y() - radius,
-                        radius * 2,
-                        radius * 2,
-                    )
-                )
-            else:
-                painter.drawEllipse(self._pointer, radius, radius)
+            painter.drawEllipse(self._pointer, radius, radius)
             color = "#15803d" if self.brush_mode == "restore" else "#17243b"
             painter.setPen(QPen(QColor(color), 1))
             painter.drawEllipse(self._pointer, radius, radius)
@@ -308,8 +298,8 @@ class CleanupEditor(QDialog):
         self.brush_style_combo.addItem("Soft Rounded", "soft_rounded")
         self.brush_style_combo.addItem("Pixel Hard", "pixel_hard")
         self.brush_style_combo.setToolTip(
-            "Soft Rounded: feathered circular strokes. Pixel Hard: crisp square, "
-            "source-pixel-aligned strokes, inspired by Macromedia Fireworks 8."
+            "Soft Rounded: feathered circular strokes. Pixel Hard: crisp circular "
+            "strokes without feathering, inspired by Macromedia Fireworks 8."
         )
         toolbar.addWidget(self.brush_style_combo)
         toolbar.addWidget(QLabel("Brush size"))
@@ -377,7 +367,7 @@ class CleanupEditor(QDialog):
         self.view.update()
 
     def set_brush_style(self, index):
-        """Select a soft rounded or crisp pixel-hard erase/restore brush style."""
+        """Select a feathered-round or crisp-round erase/restore brush style."""
         self.view.finish_stroke()
         self.view.brush_style = self.brush_style_combo.itemData(index)
         self.view.update()
