@@ -259,21 +259,8 @@ class PortraitApp(QMainWindow):
         self.rotation_slider.valueChanged.connect(
             lambda value: self.crop.set_framing(rotation=value / 10)
         )
-        self.brightness_slider, self.brightness_label = self._slider(
-            controls, "Lighting · Brightness", 25, 200
-        )
-        self.sharpen_slider, self.sharpen_label = self._slider(
-            controls, "Lighting · Sharpen", 0, 200, initial=0
-        )
-        self.sharpen_label.setText("0%")
         self.zoom_slider.valueChanged.connect(
             lambda value: self.crop.set_framing(zoom=value / 100)
-        )
-        self.brightness_slider.valueChanged.connect(
-            lambda value: self.crop.set_framing(brightness=value / 100)
-        )
-        self.sharpen_slider.valueChanged.connect(
-            lambda value: self.crop.set_framing(sharpen=value)
         )
         self.reset_button = QPushButton("Reset Adjustments")
         self.reset_button.clicked.connect(self.crop.reset)
@@ -355,18 +342,11 @@ class PortraitApp(QMainWindow):
 
     def _sync_adjustments(self):
         """Reflect pointer and reset changes without recursively emitting slider events."""
-        for slider, value, label in (
-            (self.zoom_slider, self.crop.zoom, self.zoom_label),
-            (self.brightness_slider, self.crop.brightness, self.brightness_label),
-        ):
+        for slider, value, label in ((self.zoom_slider, self.crop.zoom, self.zoom_label),):
             slider.blockSignals(True)
             slider.setValue(round(value * 100))
             slider.blockSignals(False)
             label.setText(f"{value:.0%}")
-        self.sharpen_slider.blockSignals(True)
-        self.sharpen_slider.setValue(round(self.crop.sharpen))
-        self.sharpen_slider.blockSignals(False)
-        self.sharpen_label.setText(f"{self.crop.sharpen:.0f}%")
         self.rotation_slider.blockSignals(True)
         self.rotation_slider.setValue(round(self.crop.rotation * 10))
         self.rotation_slider.blockSignals(False)
@@ -405,8 +385,6 @@ class PortraitApp(QMainWindow):
             self.save_button,
             self.zoom_slider,
             self.rotation_slider,
-            self.brightness_slider,
-            self.sharpen_slider,
             self.reset_button,
             self.crop,
         ):
@@ -645,15 +623,25 @@ class PortraitApp(QMainWindow):
             return
         from qt_editor import CleanupEditor
 
-        editor = CleanupEditor(self.crop.cutout, self)
+        editor = CleanupEditor(
+            self.crop.cutout,
+            self,
+            brightness=self.crop.brightness,
+            sharpen=self.crop.sharpen,
+            jobs=self.jobs,
+        )
         self.editor = editor
         if editor.exec() == editor.DialogCode.Accepted:
+            self.crop.set_framing(
+                brightness=editor.brightness_slider.value() / 100,
+                sharpen=editor.sharpen_slider.value(),
+            )
             self.apply_edits(editor.edited_image())
         self.editor = None
         editor.deleteLater()
 
     def apply_edits(self, image):
-        """Commit corrected alpha without resetting framing or brightness."""
+        """Commit edited portrait pixels without resetting crop or lighting settings."""
         self.result = image
         self.crop.set_image(image, reset=False)
         self.status_label.setText("Edits applied — original photo preserved")

@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.1.61",
+    "changes": [
+      "Moved Brightness and Sharpen into a vertical Edit palette beside the canvas.",
+      "Added text, seal, date, and image stamps with size, color, opacity, placement, and Undo/Redo support."
+    ]
+  },
+  {
     "version": "1.1.60",
     "changes": [
       "Aligned both round brush styles to the cursor boundary and tightened Soft Rounded feathering."

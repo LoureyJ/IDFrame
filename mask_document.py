@@ -107,9 +107,9 @@ class MaskDocument:
         return bounds
 
     def end_stroke(self):
-        """Retain only the changed rectangle and evict oldest steps over the budget."""
+        """Retain a changed stroke and report whether it created an undo action."""
         if self._before is None:
-            return
+            return False
         bounds = ImageChops.difference(self._before, self._alpha).getbbox()
         if bounds is not None:
             self._undo.append(
@@ -119,6 +119,11 @@ class MaskDocument:
             while self._undo and self.history_bytes > self.history_limit_bytes:
                 self._undo.pop(0)
         self._before = None
+        return bounds is not None
+
+    def discard_redo(self):
+        """Discard alpha redo steps after another kind of edit is added."""
+        self._redo.clear()
 
     def undo(self):
         """Restore exact pre-stroke alpha without changing portrait RGB pixels."""
