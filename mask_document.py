@@ -66,7 +66,9 @@ class MaskDocument:
             raise ValueError("Brush coordinates must be finite and size positive")
         radius = diameter / 2
         width, height = self._alpha.size
-        soft_edge = max(0.75, diameter * 0.05) if brush_style == "soft_rounded" else 0
+        # A clearly visible feather (kept within the drawn circle) distinguishes
+        # Soft Rounded from the fully opaque Pixel Hard brush at normal zoom.
+        soft_edge = max(1.0, diameter * 0.14) if brush_style == "soft_rounded" else 0
         padding = math.ceil(soft_edge * 3 + 2)
         bounds = (
             max(0, math.floor(min(start[0], end[0]) - radius - padding)),
@@ -94,6 +96,19 @@ class MaskDocument:
         brush = shape
         if brush_style == "soft_rounded":
             brush = brush.filter(ImageFilter.GaussianBlur(soft_edge * scale))
+            peak = max(1, brush.getextrema()[1])
+            brush = brush.point(lambda value: min(255, round(value * 255 / peak)))
+            core = Image.new("L", shape.size)
+            core_draw = ImageDraw.Draw(core)
+            core_radius = max(0, radius - soft_edge) * scale
+            core_width = max(1, round((diameter - 2 * soft_edge) * scale))
+            core_draw.line(points, fill=255, width=core_width)
+            for x, y in points:
+                core_draw.ellipse(
+                    (x - core_radius, y - core_radius,
+                     x + core_radius, y + core_radius), fill=255
+                )
+            brush = ImageChops.lighter(brush, core)
         # Keep both styles inside the same round brush boundary shown by the cursor.
         brush = ImageChops.multiply(brush, shape)
         brush = brush.resize((right - left, bottom - top), Image.Resampling.BOX)
@@ -105,6 +120,79 @@ class MaskDocument:
         )
         self._alpha.paste(patch, (left, top))
         return bounds
+
+    def clone_segment(self, source, source_origin, destination_start, destination_end,
+                      diameter, brush_style="soft_rounded"):
+        """Paint a sampled source patch into the portrait using the selected round brush."""
+        if brush_style not in {"soft_rounded", "pixel_hard"}:
+            raise ValueError("Unsupported cleanup brush style")
+        start = destination_start
+        end = destination_end
+        radius = diameter / 2
+        width, height = self._alpha.size
+        soft_edge = max(1.0, diameter * 0.14) if brush_style == "soft_rounded" else 0
+        padding = math.ceil(soft_edge * 3 + 2)
+        bounds = (
+            max(0, math.floor(min(start[0], end[0]) - radius - padding)),
+            max(0, math.floor(min(start[1], end[1]) - radius - padding)),
+            min(width, math.ceil(max(start[0], end[0]) + radius + padding + 1)),
+            min(height, math.ceil(max(start[1], end[1]) + radius + padding + 1)),
+        )
+        left, top, right, bottom = bounds
+        if right <= left or bottom <= top:
+            return None
+        scale = 4
+        shape = Image.new("L", ((right - left) * scale, (bottom - top) * scale))
+        draw = ImageDraw.Draw(shape)
+        points = [((x - left) * scale, (y - top) * scale) for x, y in (start, end)]
+        brush_width = max(1, round(diameter * scale))
+        draw.line(points, fill=255, width=brush_width)
+        scaled_radius = radius * scale
+        for x, y in points:
+            draw.ellipse((x - scaled_radius, y - scaled_radius,
+                          x + scaled_radius, y + scaled_radius), fill=255)
+        brush = shape
+        if brush_style == "soft_rounded":
+            brush = shape.filter(ImageFilter.GaussianBlur(soft_edge * scale))
+            peak = max(1, brush.getextrema()[1])
+            brush = brush.point(lambda value: min(255, round(value * 255 / peak)))
+            core = Image.new("L", shape.size)
+            core_draw = ImageDraw.Draw(core)
+            core_radius = max(0, radius - soft_edge) * scale
+            core_width = max(1, round((diameter - 2 * soft_edge) * scale))
+            core_draw.line(points, fill=255, width=core_width)
+            for x, y in points:
+                core_draw.ellipse(
+                    (x - core_radius, y - core_radius,
+                     x + core_radius, y + core_radius), fill=255
+                )
+            brush = ImageChops.lighter(brush, core)
+            brush = ImageChops.multiply(brush, shape)
+        brush = brush.resize((right - left, bottom - top), Image.Resampling.BOX)
+        source_x = round(source_origin[0] + left - destination_start[0])
+        source_y = round(source_origin[1] + top - destination_start[1])
+        sampled = Image.new("RGBA", (right - left, bottom - top))
+        source_box = (
+            max(0, source_x), max(0, source_y),
+            min(source.width, source_x + right - left),
+            min(source.height, source_y + bottom - top),
+        )
+        if source_box[2] > source_box[0] and source_box[3] > source_box[1]:
+            sampled.paste(source.crop(source_box),
+                          (source_box[0] - source_x, source_box[1] - source_y))
+        current = self.image(bounds)
+        before = current.copy()
+        blended = Image.composite(sampled, current, brush)
+        self._source.paste(blended.convert("RGB"), (left, top))
+        self._alpha.paste(blended.getchannel("A"), (left, top))
+        return bounds, before
+
+    def replace_region(self, bounds, image):
+        """Restore an exact full-color and alpha patch for clone-stamp undo or redo."""
+        left, top, right, bottom = bounds
+        patch = image.convert("RGBA")
+        self._source.paste(patch.convert("RGB"), (left, top))
+        self._alpha.paste(patch.getchannel("A"), (left, top))
 
     def end_stroke(self):
         """Retain a changed stroke and report whether it created an undo action."""

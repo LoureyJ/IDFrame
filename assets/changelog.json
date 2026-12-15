@@ -1,5 +1,13 @@
 [
   {
+    "version": "1.1.62",
+    "changes": [
+      "Replaced the literal stamp controls with a Clone Stamp tool. Alt-click samples portrait pixels; drag paints them with the selected round brush.",
+      "Improved the Soft Rounded brush feather so it is visibly distinct from Pixel Hard while retaining a solid center.",
+      "Increased the visible sharpening response and preserved its alpha mask through preview and export adjustments."
+    ]
+  },
+  {
     "version": "1.1.61",
     "changes": [
       "Moved Brightness and Sharpen into a vertical Edit palette beside the canvas.",

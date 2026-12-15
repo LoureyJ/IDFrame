@@ -123,6 +123,33 @@ class MaskDocumentTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     self.document.erase_segment(start, (10, 10), diameter)
 
+    def test_soft_and_pixel_hard_brush_styles_have_distinct_edges(self):
+        """Soft Rounded feathering is visibly different from crisp Pixel Hard."""
+        masks = []
+        for style in ("soft_rounded", "pixel_hard"):
+            document = MaskDocument(self.source)
+            document.erase_segment((50, 40), (50, 40), 24, style)
+            masks.append(document.image().getchannel("A").tobytes())
+        self.assertNotEqual(masks[0], masks[1])
+
+    def test_clone_stamp_copies_sampled_pixels_and_can_restore_region(self):
+        """A clone stroke copies from a fixed source snapshot and is reversible."""
+        source = Image.new("RGBA", (100, 80), (0, 0, 255, 255))
+        for y in range(5, 16):
+            for x in range(5, 16):
+                source.putpixel((x, y), (255, 0, 0, 255))
+        document = MaskDocument(source)
+        snapshot = document.image()
+        bounds, before = document.clone_segment(
+            snapshot, (10, 10), (60, 40), (60, 40), 16, "pixel_hard"
+        )
+        after = document.image(bounds)
+        self.assertEqual(document.image().getpixel((60, 40)), (255, 0, 0, 255))
+        document.replace_region(bounds, before)
+        self.assertEqual(document.image().getpixel((60, 40)), (0, 0, 255, 255))
+        document.replace_region(bounds, after)
+        self.assertEqual(document.image().getpixel((60, 40)), (255, 0, 0, 255))
+
 
 if __name__ == "__main__":
     unittest.main()

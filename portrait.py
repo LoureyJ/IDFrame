@@ -64,11 +64,13 @@ def adjust_cutout(cutout, *, brightness=1.0, sharpen=0):
         alpha = rgba.getchannel("A")
         white = Image.new("RGBA", rgba.size, "white")
         base = Image.alpha_composite(white, rgba).convert("RGB")
-        # Keep the blur radius proportional to output size so preview and print
-        # exports receive the same apparent strength.
-        radius = max(0.1, min(rgba.size) / 800)
+        # Give the slider a visible effect at screen and print sizes. A threshold
+        # of zero also preserves low-contrast hair and fabric detail.
+        radius = max(0.5, min(rgba.size) / 400)
         filtered = base.filter(
-            ImageFilter.UnsharpMask(radius=radius, percent=round(sharpen), threshold=3)
+            ImageFilter.UnsharpMask(
+                radius=radius, percent=round(sharpen * 2), threshold=0
+            )
         )
         result = Image.composite(filtered, base, alpha).convert("RGBA")
         result.putalpha(alpha)
