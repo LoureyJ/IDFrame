@@ -1,5 +1,12 @@
 [
   {
+    "version": "1.1.63",
+    "changes": [
+      "Fixed Clone Stamp painting after setting its source and aligned source movement across separate strokes.",
+      "Matched Fireworks-style sampling: click once to set the source, drag to clone, and Alt-click to resample; a source crosshair tracks the brush."
+    ]
+  },
+  {
     "version": "1.1.62",
     "changes": [
       "Replaced the literal stamp controls with a Clone Stamp tool. Alt-click samples portrait pixels; drag paints them with the selected round brush.",

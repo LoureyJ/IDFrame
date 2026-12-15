@@ -53,8 +53,8 @@ class EraserView(QWidget):
         self.brush_style = "soft_rounded"
         self.clone_source = None
         self.clone_origin = None
+        self.clone_offset = None
         self._clone_before = None
-        self._clone_dest_start = None
         self._undo_actions = []
         self._redo_actions = []
         self._adjustment_generation = 0
@@ -201,9 +201,10 @@ class EraserView(QWidget):
         return bool(self._redo_actions)
 
     def set_clone_sample(self, point):
-        """Remember a source pixel for Alt-click clone-stamp strokes."""
+        """Capture a source patch and reset the aligned clone offset."""
         self.clone_source = self.document.image()
         self.clone_origin = (point.x(), point.y())
+        self.clone_offset = None
         self.clone_sampled.emit()
 
     def paint_at(self, start, end, *, source_coordinates=False):
@@ -224,10 +225,10 @@ class EraserView(QWidget):
                     continue
                 if self._clone_before is None:
                     self._clone_before = self.document.image()
-                offset_start = self._clone_dest_start
+                offset = self.clone_offset
                 source_start = (
-                    self.clone_origin[0] + first.x() - offset_start[0],
-                    self.clone_origin[1] + first.y() - offset_start[1],
+                    first.x() + offset[0],
+                    first.y() + offset[1],
                 )
                 bounds = self.document.clone_segment(
                     self.clone_source, source_start,
@@ -336,6 +337,24 @@ class EraserView(QWidget):
             )
             painter.setPen(QPen(QColor(color), 1))
             painter.drawEllipse(self._pointer, radius, radius)
+            if self.brush_mode == "clone" and self.clone_offset is not None:
+                destination = self.view_to_source(self._pointer)
+                source_pointer = self.source_to_view(
+                    QPointF(
+                        destination.x() + self.clone_offset[0],
+                        destination.y() + self.clone_offset[1],
+                    )
+                )
+                if bounds.contains(source_pointer):
+                    painter.setPen(QPen(QColor("#0ea5e9"), 1))
+                    painter.drawLine(
+                        QPointF(source_pointer.x() - 7, source_pointer.y()),
+                        QPointF(source_pointer.x() + 7, source_pointer.y()),
+                    )
+                    painter.drawLine(
+                        QPointF(source_pointer.x(), source_pointer.y() - 7),
+                        QPointF(source_pointer.x(), source_pointer.y() + 7),
+                    )
 
     def mousePressEvent(self, event):
         """Paint with left-click or pan with Ctrl+left-drag using a hand cursor."""
@@ -346,20 +365,25 @@ class EraserView(QWidget):
             self.setCursor(Qt.CursorShape.ClosedHandCursor)
         elif event.button() == Qt.MouseButton.LeftButton:
             source_point = self.view_to_source(event.position())
-            if self.brush_mode == "clone" and event.modifiers() & Qt.KeyboardModifier.AltModifier:
+            if self.brush_mode == "clone" and (
+                self.clone_source is None
+                or event.modifiers() & Qt.KeyboardModifier.AltModifier
+            ):
                 if (
                     0 <= source_point.x() < self.pixels.width()
                     and 0 <= source_point.y() < self.pixels.height()
                 ):
                     self.set_clone_sample(source_point)
             else:
-                self._previous = event.position()
                 if self.brush_mode == "clone":
                     self.finish_stroke()
-                    source_destination = self.view_to_source(event.position())
-                    self._clone_dest_start = (
-                        source_destination.x(), source_destination.y()
-                    )
+                    destination = self.view_to_source(event.position())
+                    if self.clone_offset is None:
+                        self.clone_offset = (
+                            self.clone_origin[0] - destination.x(),
+                            self.clone_origin[1] - destination.y(),
+                        )
+                self._previous = event.position()
                 self.paint_at(self._previous, self._previous)
         else:
             event.ignore()
@@ -542,7 +566,9 @@ class CleanupEditor(QDialog):
         self.reset_lighting_button.clicked.connect(self.reset_lighting)
         controls.addWidget(self.reset_lighting_button)
 
-        self.clone_status_label = QLabel("Alt-click the photo to set a clone source.")
+        self.clone_status_label = QLabel(
+            "Click the photo to choose a source. Alt-click later to change it."
+        )
         self.clone_status_label.setWordWrap(True)
         controls.addWidget(self.clone_status_label)
         self.clone_status_label.hide()
@@ -563,7 +589,7 @@ class CleanupEditor(QDialog):
         workspace.addWidget(self.view, 1)
         layout.addLayout(workspace, 1)
         instructions = QLabel(
-            "Clone Stamp: Alt-click to sample, then drag to paint. Ctrl+drag pans; wheel zooms."
+            "Clone Stamp: click a source, then drag to clone. Alt-click changes the source. Ctrl+drag pans; wheel zooms."
         )
         instructions.setWordWrap(True)
         layout.addWidget(instructions)
@@ -581,7 +607,9 @@ class CleanupEditor(QDialog):
         self.brightness_slider.valueChanged.connect(self.update_lighting)
         self.sharpen_slider.valueChanged.connect(self.update_lighting)
         self.view.clone_sampled.connect(
-            lambda: self.clone_status_label.setText("Clone source set. Drag to paint it elsewhere.")
+            lambda: self.clone_status_label.setText(
+                "Source set. Drag to clone; Alt-click to resample."
+            )
         )
         self.view.history_changed.connect(self._update_history)
         self.shortcuts = []
